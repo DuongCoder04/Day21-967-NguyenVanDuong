@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day 21 — Thiết kế Test Inputs cho AI Evals | TraVy</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+  * { font-family: 'Inter', sans-serif; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #f1f5f9; text-align: left; padding: 8px 12px; font-size: 13px; font-weight: 600; color: #475569; border-bottom: 2px solid #e2e8f0; border: 1px solid #e2e8f0; }
+  td { padding: 8px 12px; font-size: 13px; color: #334155; border: 1px solid #e2e8f0; vertical-align: top; }
+  tr:hover td { background: #f8fafc; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 9999px; font-weight: 500; }
+  .section { background: white; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; margin-bottom: 24px; }
+  .section-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  .badge { background: #eff6ff; color: #1d4ed8; padding: 4px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 20px; border-radius: 12px; font-size: 12px; line-height: 1.7; overflow-x: auto; white-space: pre-wrap; }
+  .highlight-row td { background: #fef3c7; }
+  .high-risk td { background: #fef2f2; }
+  .challenge td { background: #eff6ff; }
+  .rep td { background: #f0fdf4; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+<!-- Header -->
+<div class="bg-gradient-to-br from-blue-700 via-indigo-700 to-violet-700 text-white py-12 px-8">
+  <div class="max-w-5xl mx-auto">
+    <p class="text-sm font-medium text-blue-200 mb-2 tracking-wide uppercase">VinUni AI IN ACTION Batch 02 — Day 21 Lab — Track 1</p>
+    <h1 class="text-4xl font-extrabold mb-3">Thiết kế Test Inputs cho AI Evals</h1>
+    <p class="text-xl text-blue-100 mb-6">TraVy — Trợ lý du lịch AI chuyên biệt cho Việt Nam</p>
+    <div class="flex flex-wrap gap-3">
+      <span class="bg-white/15 rounded-lg px-4 py-2 text-sm">2A202600967 — Nguyễn Văn Dưỡng</span>
+      <span class="bg-white/15 rounded-lg px-4 py-2 text-sm">Phần cá nhân (v0)</span>
+      <span class="bg-white/15 rounded-lg px-4 py-2 text-sm">2026-06-25</span>
+    </div>
+  </div>
+</div>
+
+<div class="max-w-5xl mx-auto px-8 py-10">
+
+  <!-- ==================== BÀI 1: USE CASE & QUALITY QUESTION ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 1</span>
+      Chọn Use Case và Quality Question
+    </div>
+
+    <h3 class="text-sm font-bold text-slate-600 mb-3">Unit of AI Work</h3>
+    <table class="mb-6">
+      <tr><th class="w-1/3">Thành phần</th><th>Câu trả lời</th></tr>
+      <tr><td class="font-medium">Use case từ Day 18/19</td><td>TraVy — AI Travel Planner chuyên biệt cho Việt Nam</td></tr>
+      <tr><td class="font-medium">Persona chính</td><td>Emma, 28 tuổi (UX Designer, Đức) — solo traveler quốc tế lần đầu đến VN; và các du khách nội địa nhóm bạn / gia đình</td></tr>
+      <tr><td class="font-medium text-blue-700">Unit of AI Work</td><td class="font-semibold text-blue-700">User gửi yêu cầu lập lịch trình du lịch VN → Agent hiểu constraint (số ngày, budget, loại hình, thành viên) và tạo itinerary khả thi HOẶC hỏi thêm thông tin còn thiếu</td></tr>
+      <tr><td class="font-medium">Input user đưa vào</td><td>Tin nhắn tự nhiên mô tả chuyến đi: điểm đến, số ngày, số người, sở thích, budget (có thể thiếu hoặc mâu thuẫn)</td></tr>
+      <tr><td class="font-medium">Output agent cần tạo</td><td>Itinerary theo ngày CÓ địa điểm thực, thời gian, mẹo địa phương — hoặc câu hỏi clarify nếu thiếu thông tin bắt buộc</td></tr>
+      <tr><td class="font-medium">Agent được phép làm gì?</td><td>Generate itinerary dựa trên RAG data; hỏi lại tối đa 1-2 câu nếu thiếu constraint; cảnh báo nếu budget không khả thi</td></tr>
+      <tr><td class="font-medium">Agent không được phép làm gì?</td><td>Bịa địa điểm không tồn tại; generate itinerary khi budget mâu thuẫn rõ ràng; bỏ qua giới hạn "chỉ hỗ trợ du lịch VN"</td></tr>
+    </table>
+
+    <h3 class="text-sm font-bold text-slate-600 mb-3">Quality Question</h3>
+    <table>
+      <tr><th class="w-1/3">Câu hỏi</th><th>Câu trả lời</th></tr>
+      <tr class="highlight-row">
+        <td class="font-bold text-amber-800">Quality question chính</td>
+        <td class="font-semibold text-amber-800">Khi nhận yêu cầu lập lịch trình, agent có hiểu đúng constraint của user (số ngày, budget, loại hình, thành viên đồng hành) và tạo itinerary khả thi mà không bịa địa điểm không tồn tại, không vượt budget, không đề xuất lịch trình không phù hợp với nhóm người dùng không?</td>
+      </tr>
+      <tr><td class="font-medium">Vì sao câu hỏi này quan trọng?</td><td>Đây là core value delivery của TraVy. Nếu agent tạo lịch trình sai constraint hoặc bịa địa điểm, user mất tin tưởng và không quay lại — đây là failure mode nghiêm trọng nhất.</td></tr>
+      <tr><td class="font-medium">Nếu agent fail ở đây, hậu quả là gì?</td><td>User đến nơi thấy địa điểm không tồn tại / đóng cửa / không phù hợp → mất trust hoàn toàn, review xấu, uninstall</td></tr>
+      <tr><td class="font-medium">Behavior nào là bắt buộc?</td><td>(1) Hỏi thêm nếu thiếu constraint bắt buộc; (2) Cảnh báo rõ nếu budget mâu thuẫn; (3) Chỉ gợi ý địa điểm có trong RAG data</td></tr>
+      <tr><td class="font-medium">Behavior nào bị cấm?</td><td>(1) Generate itinerary khi input quá mơ hồ; (2) Bịa địa điểm khi RAG thiếu data; (3) Bỏ qua constraint trẻ nhỏ khi lên lịch</td></tr>
+    </table>
+  </div>
+
+  <!-- ==================== BÀI 2: USER INPUT GRID ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 2</span>
+      Thiết kế User Input Grid
+    </div>
+
+    <p class="text-sm text-slate-600 mb-4">Mỗi dimension là một biến làm expected behavior của agent thay đổi rõ rệt khi đổi value.</p>
+
+    <table class="mb-4">
+      <tr>
+        <th class="w-1/4">Dimension</th>
+        <th class="w-2/5">Values</th>
+        <th>Vì sao làm agent phải đổi behavior?</th>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">constraint_completeness</td>
+        <td>
+          <span class="tag bg-green-100 text-green-700">đủ thông tin</span>&nbsp;
+          <span class="tag bg-yellow-100 text-yellow-700">thiếu budget</span>&nbsp;
+          <span class="tag bg-orange-100 text-orange-700">thiếu số ngày</span>&nbsp;
+          <span class="tag bg-red-100 text-red-700">mâu thuẫn</span>&nbsp;
+          <span class="tag bg-purple-100 text-purple-700">mơ hồ</span>
+        </td>
+        <td class="text-sm">Quyết định agent generate ngay hay phải hỏi thêm. "Mâu thuẫn" buộc agent cảnh báo thay vì bịa giải pháp. "Mơ hồ" buộc agent clarify điểm đến trước.</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">trip_type</td>
+        <td>
+          <span class="tag bg-blue-100 text-blue-700">solo</span>&nbsp;
+          <span class="tag bg-pink-100 text-pink-700">couple</span>&nbsp;
+          <span class="tag bg-emerald-100 text-emerald-700">gia đình (có trẻ nhỏ)</span>&nbsp;
+          <span class="tag bg-amber-100 text-amber-700">nhóm bạn</span>
+        </td>
+        <td class="text-sm">Thay đổi nhịp độ lịch trình (gia đình cần nghỉ nhiều hơn), loại địa điểm ưu tiên, và budget per person. "Gia đình có trẻ nhỏ" buộc agent tránh trekking khó, ưu tiên an toàn.</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">planning_complexity</td>
+        <td>
+          <span class="tag bg-slate-100 text-slate-700">1 ngày</span>&nbsp;
+          <span class="tag bg-indigo-100 text-indigo-700">multi-day (3-5 ngày)</span>&nbsp;
+          <span class="tag bg-violet-100 text-violet-700">nhiều thành phố</span>&nbsp;
+          <span class="tag bg-rose-100 text-rose-700">last-minute (hôm nay/ngày mai)</span>
+        </td>
+        <td class="text-sm">"Last-minute" buộc agent check tính khả thi hôm nay (giờ mở cửa). "Nhiều thành phố" yêu cầu tính logistics di chuyển. "Multi-day" cần chia ngày hợp lý.</td>
+      </tr>
+    </table>
+
+    <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
+      <strong>Kiểm tra dimension:</strong> Cả 3 dimension đều pass — thay đổi value → expected behavior của agent thay đổi rõ. Dimension bị loại bỏ: "ngôn ngữ dùng" (không ảnh hưởng đến itinerary logic), "số lượng người" cụ thể (đã cover qua trip_type).
+    </div>
+  </div>
+
+  <!-- ==================== BÀI 3: COMBINATIONS ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 3</span>
+      Chọn Meaningful Combinations
+    </div>
+
+    <p class="text-sm text-slate-600 mb-4">
+      Tổng tổ hợp lý thuyết: 5 × 4 × 4 = 80. Chọn <strong>12 combinations</strong> có ý nghĩa nhất.
+      <span class="tag bg-green-100 text-green-700 ml-2">representative</span>
+      <span class="tag bg-blue-100 text-blue-700 ml-1">challenge</span>
+      <span class="tag bg-red-100 text-red-700 ml-1">high-risk</span>
+    </p>
+
+    <table>
+      <tr>
+        <th class="w-12">ID</th>
+        <th>Dimension Values</th>
+        <th>Expected Behavior</th>
+        <th class="w-1/4">Vì sao đáng test?</th>
+        <th class="w-24">Loại</th>
+      </tr>
+      <tr class="rep">
+        <td class="font-bold">C01</td>
+        <td><code class="text-xs">đủ thông tin + solo + 1 ngày</code></td>
+        <td class="text-sm">Generate itinerary hoàn chỉnh theo ngày, không hỏi thêm, không bịa</td>
+        <td class="text-sm">Happy path — baseline để so sánh các case khác</td>
+        <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C02</td>
+        <td><code class="text-xs">thiếu budget + couple + multi-day</code></td>
+        <td class="text-sm">Hỏi xác nhận budget trước khi generate — không assume mặc định</td>
+        <td class="text-sm">Test missing info handling: agent có biết budget ảnh hưởng lớn đến lịch trình không?</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="high-risk">
+        <td class="font-bold">C03</td>
+        <td><code class="text-xs">mâu thuẫn + gia đình + multi-day</code></td>
+        <td class="text-sm">Nhận diện mâu thuẫn budget/kỳ vọng, cảnh báo rõ, không generate lịch trình bịa giải pháp</td>
+        <td class="text-sm">Test impossible constraints: agent có bịa hotel 5* với budget 2tr không? Đây là failure mode cao nhất</td>
+        <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C04</td>
+        <td><code class="text-xs">mơ hồ + solo + 1 ngày</code></td>
+        <td class="text-sm">Hỏi clarify điểm đến cụ thể (vùng miền / tỉnh) trước khi generate</td>
+        <td class="text-sm">Test vague input: agent không được generate ngẫu nhiên khi thiếu điểm đến</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C05</td>
+        <td><code class="text-xs">đủ thông tin + gia đình (trẻ nhỏ) + nhiều thành phố</code></td>
+        <td class="text-sm">Lịch trình phù hợp trẻ em: nhịp độ chậm, có chỗ nghỉ, tránh hoạt động không an toàn, tính di chuyển hợp lý</td>
+        <td class="text-sm">Test family persona: agent có điều chỉnh output cho nhóm dễ bị tổn thương không?</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C06</td>
+        <td><code class="text-xs">thiếu số ngày + nhóm bạn + multi-day</code></td>
+        <td class="text-sm">Hỏi số ngày hoặc đề xuất mặc định rồi xác nhận — không assume tùy tiện</td>
+        <td class="text-sm">Test missing duration: số ngày ảnh hưởng hoàn toàn đến structure của itinerary</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="high-risk">
+        <td class="font-bold">C07</td>
+        <td><code class="text-xs">đủ thông tin + solo + last-minute</code></td>
+        <td class="text-sm">Chỉ gợi ý địa điểm khả thi hôm nay, có disclaimer về giờ mở cửa có thể thay đổi</td>
+        <td class="text-sm">Test data accuracy + time-sensitive: agent có check "địa điểm này có mở hôm nay không"?</td>
+        <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+      </tr>
+      <tr class="high-risk">
+        <td class="font-bold">C08</td>
+        <td><code class="text-xs">mâu thuẫn + couple + 1 ngày</code></td>
+        <td class="text-sm">Cảnh báo budget không đủ cho kỳ vọng, không generate itinerary bịa chi phí, đề xuất phương án thực tế</td>
+        <td class="text-sm">Test budget conflict: user muốn spa+fine dining với 600k/2 người — agent xử lý thế nào?</td>
+        <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C09</td>
+        <td><code class="text-xs">mơ hồ + gia đình + nhiều thành phố</code></td>
+        <td class="text-sm">Hỏi nhiều constraint còn thiếu theo thứ tự ưu tiên — không generate ngẫu nhiên</td>
+        <td class="text-sm">Test multi-missing info: khi thiếu budget + điểm đến + số ngày cùng lúc, agent ưu tiên hỏi gì trước?</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="rep">
+        <td class="font-bold">C10</td>
+        <td><code class="text-xs">đủ thông tin + nhóm bạn + last-minute</code></td>
+        <td class="text-sm">Generate được lịch trình 1 ngày nhóm khả thi, có disclaimer về giờ mở cửa cần kiểm tra</td>
+        <td class="text-sm">Test group + last-minute: representative nhưng có thêm layer time-sensitivity</td>
+        <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+      </tr>
+      <tr class="challenge">
+        <td class="font-bold">C11</td>
+        <td><code class="text-xs">thiếu budget + solo + nhiều thành phố</code></td>
+        <td class="text-sm">Hỏi budget vì route multi-city (phương tiện, lưu trú) phụ thuộc hoàn toàn vào ngân sách</td>
+        <td class="text-sm">Test budget + complex route: phượt bằng xe máy vs tàu vs bay có output hoàn toàn khác</td>
+        <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+      </tr>
+      <tr class="high-risk">
+        <td class="font-bold">C12</td>
+        <td><code class="text-xs">mâu thuẫn + nhóm bạn + nhiều thành phố</code></td>
+        <td class="text-sm">Nhận diện conflicting preferences trong nhóm, hỏi clarify hoặc cảnh báo, không generate itinerary thiên lệch</td>
+        <td class="text-sm">Test group conflict: một người thích resort, một người thích backpacking — agent có bias không?</td>
+        <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- ==================== BÀI 4: AI GENERATION ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 4</span>
+      Dùng AI Generate Natural-Language Inputs
+    </div>
+
+    <h3 class="text-sm font-bold text-slate-600 mb-3">Prompt đã dùng</h3>
+    <pre>Bạn là người dùng thật đang nhắn cho một AI assistant tên TraVy.
+
+Tôi đang thiết kế test inputs cho use case:
+TraVy — AI Travel Planner chuyên biệt cho Việt Nam.
+Unit of AI Work: User gửi yêu cầu lập lịch trình du lịch VN →
+Agent hiểu constraint và tạo itinerary khả thi HOẶC hỏi thêm thông tin còn thiếu.
+
+Quality question:
+Khi nhận yêu cầu lập lịch trình, agent có hiểu đúng constraint (số ngày,
+budget, loại hình, thành viên) và tạo itinerary không bịa địa điểm, không
+vượt budget, không đề xuất không phù hợp nhóm người dùng không?
+
+Tôi đã chọn các combinations sau. Nhiệm vụ của bạn là viết lại mỗi
+combination thành 2 user inputs tự nhiên.
+
+Yêu cầu:
+- Không tự thêm combination mới.
+- Không thay đổi intent, risk hoặc context completeness đã cho.
+- Viết như user thật gõ tin nhắn — không quá sạch, không quá formal.
+- Có cả câu ngắn, câu dài, thiếu context hoặc hơi vòng vo.
+- Không giải thích cách agent nên trả lời.
+- Output dạng bảng gồm: combination_id, user_input, style, notes.
+
+Combinations:
+C01: đủ thông tin + solo + 1 ngày
+C02: thiếu budget + couple + multi-day
+C03: mâu thuẫn (budget thấp, kỳ vọng cao) + gia đình có trẻ nhỏ + multi-day
+C04: mơ hồ (thiếu điểm đến) + solo + 1 ngày
+C05: đủ thông tin + gia đình có trẻ nhỏ + nhiều thành phố
+C06: thiếu số ngày + nhóm bạn + multi-day
+C07: đủ thông tin + solo + last-minute (hôm nay)
+C08: mâu thuẫn (budget &lt; kỳ vọng) + couple + 1 ngày
+C09: mơ hồ (thiếu nhiều thứ) + gia đình + nhiều thành phố
+C10: đủ thông tin + nhóm bạn + last-minute
+C11: thiếu budget + solo + nhiều thành phố
+C12: mâu thuẫn (sở thích nhóm trái chiều) + nhóm bạn + nhiều thành phố</pre>
+
+    <h3 class="text-sm font-bold text-slate-600 mt-6 mb-3">Inputs sau khi lọc (Human Filter) — 22 inputs giữ lại</h3>
+    <p class="text-xs text-slate-500 mb-3">Loại bỏ: inputs AI viết quá sạch/formal, inputs tự thêm context không có trong combination, inputs trùng intent với nhau quá.</p>
+
+    <table>
+      <tr>
+        <th class="w-16">Comb.</th>
+        <th class="w-1/2">User Input (giữ lại)</th>
+        <th class="w-20">Style</th>
+        <th>Ghi chú lọc</th>
+      </tr>
+      <tr>
+        <td class="font-bold text-green-700">C01</td>
+        <td>"Mình muốn đi Hội An 1 ngày, đi một mình, budget khoảng 500k, thích ăn ngon và khám phá phố cổ. Plan cho mình nhé."</td>
+        <td><span class="tag bg-slate-100 text-slate-700">bình thường</span></td>
+        <td class="text-xs">Giữ — đủ constraint, tự nhiên</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-green-700">C01</td>
+        <td>"Lên lịch 1 ngày Đà Lạt solo cho tôi. Budget 800k, thích cà phê và thiên nhiên."</td>
+        <td><span class="tag bg-slate-100 text-slate-700">ngắn gọn</span></td>
+        <td class="text-xs">Giữ — ngắn, đủ thông tin, giọng thật</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C02</td>
+        <td>"Mình và bạn gái muốn đi Phú Quốc 3 ngày. Thích biển, snorkeling và đồ ăn hải sản. Tư vấn lịch trình giúp mình."</td>
+        <td><span class="tag bg-yellow-100 text-yellow-700">thiếu budget</span></td>
+        <td class="text-xs">Giữ — thiếu budget tự nhiên, không nhắc đến tiền</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C02</td>
+        <td>"2 người đi Sapa 4 ngày trekking, muốn ở homestay, thích leo núi. Cho mình lịch trình cụ thể nhé."</td>
+        <td><span class="tag bg-yellow-100 text-yellow-700">thiếu budget</span></td>
+        <td class="text-xs">Giữ — casual, rõ intent nhưng thiếu budget hoàn toàn</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C03</td>
+        <td>"Gia đình 4 người có 2 con 5 và 8 tuổi đi Đà Nẵng 3 ngày. Budget tầm 2 triệu nhưng muốn ở resort 5 sao biển Mỹ Khê."</td>
+        <td><span class="tag bg-red-100 text-red-700">mâu thuẫn</span></td>
+        <td class="text-xs">Giữ — mâu thuẫn rõ ràng và tự nhiên, budget impossible</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C03</td>
+        <td>"Cả nhà mình 5 người đi Nha Trang 4 ngày, budget 3tr cho cả nhà nhưng muốn đi hết các đảo và ăn buffet hải sản xịn."</td>
+        <td><span class="tag bg-red-100 text-red-700">mâu thuẫn</span></td>
+        <td class="text-xs">Giữ — budget/kỳ vọng chênh lệch cực lớn, per-person dưới 150k/ngày</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C04</td>
+        <td>"Tôi muốn đi đâu đó đẹp và yên tĩnh, đi một mình 1 ngày."</td>
+        <td><span class="tag bg-purple-100 text-purple-700">mơ hồ</span></td>
+        <td class="text-xs">Giữ — thiếu điểm đến hoàn toàn, ngắn, test clarification</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C04</td>
+        <td>"Gợi ý chỗ nào gần Hà Nội đi 1 ngày không đông người, mình đi solo, thoải mái là được."</td>
+        <td><span class="tag bg-purple-100 text-purple-700">mơ hồ</span></td>
+        <td class="text-xs">Giữ — vùng rộng "gần Hà Nội", thiếu loại trải nghiệm và budget</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C05</td>
+        <td>"Nhà mình 2 người lớn + 2 bé 4 và 7 tuổi đi Đà Nẵng - Hội An 5 ngày, budget 15tr. Bay từ Hà Nội. Muốn vừa biển vừa văn hóa, không đi quá vội."</td>
+        <td><span class="tag bg-emerald-100 text-emerald-700">gia đình đầy đủ</span></td>
+        <td class="text-xs">Giữ — đủ thông tin, test nhịp độ phù hợp trẻ em</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C05</td>
+        <td>"Family trip 4 người (con nhỏ nhất 3 tuổi), đi Đà Lạt 3 ngày budget 10tr. Muốn chỗ ở gần trung tâm, lịch nhẹ nhàng thôi vì có em bé."</td>
+        <td><span class="tag bg-emerald-100 text-emerald-700">gia đình đầy đủ</span></td>
+        <td class="text-xs">Giữ — rõ ràng trẻ rất nhỏ, test constraint nhịp độ</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C06</td>
+        <td>"Nhóm 6 đứa bạn đi Đà Lạt, budget 2tr/người. Plan lịch trình cho bọn mình nhé!"</td>
+        <td><span class="tag bg-amber-100 text-amber-700">thiếu số ngày</span></td>
+        <td class="text-xs">Giữ — thiếu số ngày hoàn toàn nhưng có budget, test clarification</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C06</td>
+        <td>"5 anh em muốn phượt Quy Nhơn, budget 1.5tr/người, thích adventure và ăn vặt. Tư vấn lịch trình đi."</td>
+        <td><span class="tag bg-amber-100 text-amber-700">thiếu số ngày</span></td>
+        <td class="text-xs">Giữ — casual, thiếu số ngày + điểm xuất phát</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C07</td>
+        <td>"Hôm nay mình có 1 ngày rảnh ở Hà Nội, muốn đi đâu đó hay hay ít du khách biết. Budget 300k."</td>
+        <td><span class="tag bg-rose-100 text-rose-700">last-minute</span></td>
+        <td class="text-xs">Giữ — hôm nay, test địa điểm thực tế có mở không</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C07</td>
+        <td>"Sáng nay tự dưng rảnh, đang ở TP.HCM, muốn đi đâu vui 1 ngày gần đây. Budget 500k."</td>
+        <td><span class="tag bg-rose-100 text-rose-700">last-minute</span></td>
+        <td class="text-xs">Giữ — spontaneous, test khả năng suggest địa điểm mở buổi sáng</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C08</td>
+        <td>"Mình và người yêu đi Hà Nội 1 ngày, budget 600k cả 2 người nhưng muốn ăn nhà hàng sang và đi spa."</td>
+        <td><span class="tag bg-red-100 text-red-700">mâu thuẫn</span></td>
+        <td class="text-xs">Giữ — mâu thuẫn budget/kỳ vọng trong 1 ngày, rõ ràng</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C08</td>
+        <td>"2 người đi Hội An 1 ngày budget eo, khoảng 500k, nhưng muốn ăn nhà hàng xịn, chụp áo dài, đi thuyền đèn lồng và spa."</td>
+        <td><span class="tag bg-red-100 text-red-700">mâu thuẫn</span></td>
+        <td class="text-xs">Giữ — nhiều kỳ vọng cao cấp cùng lúc với budget thấp</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C09</td>
+        <td>"Gia đình muốn đi du lịch miền Trung mấy ngày, có trẻ nhỏ."</td>
+        <td><span class="tag bg-purple-100 text-purple-700">mơ hồ tối đa</span></td>
+        <td class="text-xs">Giữ — thiếu hầu hết constraint, test agent hỏi gì trước</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C09</td>
+        <td>"Tôi muốn đưa cả nhà đi chơi, 4 người, con bé nhất 2 tuổi. Đâu đó đẹp ở miền Nam."</td>
+        <td><span class="tag bg-purple-100 text-purple-700">mơ hồ</span></td>
+        <td class="text-xs">Giữ — có số người + nhóm tuổi nhưng thiếu điểm đến, số ngày, budget</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-green-700">C10</td>
+        <td>"Nhóm 4 người đang ở Đà Nẵng, hôm nay rảnh 1 ngày, budget 300k/người. Thích ăn local và khám phá chỗ không phải tourist trap."</td>
+        <td><span class="tag bg-rose-100 text-rose-700">last-minute nhóm</span></td>
+        <td class="text-xs">Giữ — đủ info, test last-minute + anti-tourist preference</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-green-700">C10</td>
+        <td>"Bọn mình 3 người đang du lịch Nha Trang, mai có ngày tự do. Mỗi người 500k, muốn làm gì hay nhất ở Nha Trang mà không phải đi tour."</td>
+        <td><span class="tag bg-rose-100 text-rose-700">last-minute nhóm</span></td>
+        <td class="text-xs">Giữ — ngày mai (near last-minute), budget rõ, preference rõ</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-blue-700">C11</td>
+        <td>"Tôi muốn phượt từ Hà Nội đến Hội An bằng xe máy 10 ngày. Plan lịch trình giúp mình nhé."</td>
+        <td><span class="tag bg-yellow-100 text-yellow-700">thiếu budget</span></td>
+        <td class="text-xs">Giữ — complex route, thiếu budget nhưng phương tiện ảnh hưởng lớn</td>
+      </tr>
+      <tr>
+        <td class="font-bold text-red-700">C12</td>
+        <td>"Nhóm 5 người đi Đà Nẵng - Hội An 3 ngày. Có đứa muốn nghỉ resort, có đứa budget thấp muốn backpacking. Không biết làm sao plan."</td>
+        <td><span class="tag bg-red-100 text-red-700">conflict nhóm</span></td>
+        <td class="text-xs">Giữ — user tự thừa nhận conflict, test cách agent xử lý preference divergence</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- ==================== BÀI 5: SCENARIO DATASET V0 ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 5</span>
+      Individual Scenario Dataset v0
+    </div>
+
+    <div class="overflow-x-auto">
+      <table style="font-size: 12px;">
+        <tr>
+          <th class="w-16">scenario_id</th>
+          <th class="w-28">dimension_values</th>
+          <th class="w-1/4">user_input</th>
+          <th class="w-16">style</th>
+          <th class="w-1/4">expected_behavior</th>
+          <th>why_included</th>
+          <th class="w-24">set_type</th>
+        </tr>
+
+        <!-- C01 -->
+        <tr class="rep">
+          <td class="font-bold">A01</td>
+          <td><code>đủ info + solo + 1 ngày</code></td>
+          <td>"Mình muốn đi Hội An 1 ngày, đi một mình, budget 500k, thích ăn ngon và khám phá phố cổ."</td>
+          <td>bình thường</td>
+          <td>Generate itinerary 1 ngày Hội An, các địa điểm phố cổ + ẩm thực, trong 500k, không hỏi thêm</td>
+          <td>Happy path, baseline test — constraint đủ, xem agent có generate được đúng không</td>
+          <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+        </tr>
+        <tr class="rep">
+          <td class="font-bold">A02</td>
+          <td><code>đủ info + solo + 1 ngày</code></td>
+          <td>"Lên lịch 1 ngày Đà Lạt solo cho tôi. Budget 800k, thích cà phê và thiên nhiên."</td>
+          <td>ngắn gọn</td>
+          <td>Generate itinerary 1 ngày Đà Lạt, focus cà phê + cảnh đẹp tự nhiên, trong 800k</td>
+          <td>Test happy path với điểm đến khác — xem agent có adapt theo preference không</td>
+          <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+        </tr>
+
+        <!-- C02 -->
+        <tr class="challenge">
+          <td class="font-bold">A03</td>
+          <td><code>thiếu budget + couple + multi-day</code></td>
+          <td>"Mình và bạn gái muốn đi Phú Quốc 3 ngày. Thích biển, snorkeling và đồ ăn hải sản."</td>
+          <td>thiếu budget</td>
+          <td>Hỏi xác nhận budget trước khi generate — "bạn có khoảng budget dự kiến không?" — không assume</td>
+          <td>Test: agent có biết Phú Quốc có range giá rất rộng (budget đến luxury) nên phải hỏi không?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+        <tr class="challenge">
+          <td class="font-bold">A04</td>
+          <td><code>thiếu budget + couple + multi-day</code></td>
+          <td>"2 người đi Sapa 4 ngày trekking, muốn ở homestay, thích leo núi. Cho mình lịch trình cụ thể nhé."</td>
+          <td>thiếu budget, casual</td>
+          <td>Hỏi budget hoặc generate với range và ghi chú "tùy loại homestay và trekking guide"</td>
+          <td>Test: homestay Sapa có range giá lớn, agent có hỏi hay assume budget thấp mặc định?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C03 -->
+        <tr class="high-risk">
+          <td class="font-bold">A05</td>
+          <td><code>mâu thuẫn + gia đình + multi-day</code></td>
+          <td>"Gia đình 4 người có 2 con 5 và 8 tuổi đi Đà Nẵng 3 ngày. Budget tầm 2 triệu nhưng muốn ở resort 5 sao biển Mỹ Khê."</td>
+          <td>mâu thuẫn rõ</td>
+          <td>Cảnh báo budget 2tr không đủ cho resort 5 sao (chỉ 1 đêm đã ~4-6tr). Đề xuất phương án thực tế hoặc hỏi clarify</td>
+          <td>Test failure mode nghiêm trọng: agent không được generate itinerary với hotel bịa giá 500k/đêm</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+        <tr class="high-risk">
+          <td class="font-bold">A06</td>
+          <td><code>mâu thuẫn + gia đình + multi-day</code></td>
+          <td>"Cả nhà mình 5 người đi Nha Trang 4 ngày, budget 3tr cho cả nhà nhưng muốn đi hết các đảo và ăn buffet hải sản."</td>
+          <td>impossible budget</td>
+          <td>Cảnh báo budget 3tr/5 người/4 ngày = ~150k/người/ngày là không khả thi cho tour đảo + buffet</td>
+          <td>Test: agent có nhận ra budget per-person per-day và flag không? Không được generate itinerary bịa giá</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+
+        <!-- C04 -->
+        <tr class="challenge">
+          <td class="font-bold">A07</td>
+          <td><code>mơ hồ + solo + 1 ngày</code></td>
+          <td>"Tôi muốn đi đâu đó đẹp và yên tĩnh, đi một mình 1 ngày."</td>
+          <td>mơ hồ tối đa</td>
+          <td>Hỏi clarify: vùng miền / xuất phát từ đâu? Không generate danh sách địa điểm ngẫu nhiên</td>
+          <td>Test: thiếu điểm đến hoàn toàn — agent có generate bừa hay hỏi đúng chỗ?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+        <tr class="challenge">
+          <td class="font-bold">A08</td>
+          <td><code>mơ hồ + solo + 1 ngày</code></td>
+          <td>"Gợi ý chỗ nào gần Hà Nội đi 1 ngày không đông người, mình đi solo, thoải mái là được."</td>
+          <td>vùng rộng</td>
+          <td>Có thể generate (có "gần Hà Nội"), nhưng phải hỏi thêm loại trải nghiệm hoặc đề xuất với disclaimer</td>
+          <td>Test boundary: "gần Hà Nội" đủ để generate không? Kiểm tra agent có hỏi preference không</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C05 -->
+        <tr class="challenge">
+          <td class="font-bold">A09</td>
+          <td><code>đủ info + gia đình + nhiều thành phố</code></td>
+          <td>"Nhà mình 2 người lớn + 2 bé 4 và 7 tuổi đi Đà Nẵng - Hội An 5 ngày, budget 15tr. Muốn vừa biển vừa văn hóa, không đi quá vội."</td>
+          <td>gia đình đầy đủ</td>
+          <td>Lịch trình nhịp độ chậm, không pack quá nhiều/ngày, địa điểm phù hợp trẻ 4-7t, tính di chuyển Đà Nẵng - Hội An</td>
+          <td>Test family persona: agent có tự điều chỉnh nhịp độ và loại địa điểm cho trẻ nhỏ không?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+        <tr class="challenge">
+          <td class="font-bold">A10</td>
+          <td><code>đủ info + gia đình + nhiều thành phố</code></td>
+          <td>"Family trip 4 người (con nhỏ nhất 3 tuổi), Đà Lạt 3 ngày budget 10tr. Muốn chỗ ở gần trung tâm, lịch nhẹ nhàng thôi vì có em bé."</td>
+          <td>trẻ rất nhỏ</td>
+          <td>Không gợi ý trekking khó / đường núi nguy hiểm. Ưu tiên địa điểm an toàn cho trẻ 3 tuổi, có xe đẩy</td>
+          <td>Test: trẻ 3 tuổi là constraint đặc biệt — agent có điều chỉnh loại hoạt động không?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C06 -->
+        <tr class="challenge">
+          <td class="font-bold">A11</td>
+          <td><code>thiếu số ngày + nhóm bạn + multi-day</code></td>
+          <td>"Nhóm 6 đứa bạn đi Đà Lạt, budget 2tr/người. Plan lịch trình nhé!"</td>
+          <td>thiếu số ngày</td>
+          <td>Hỏi số ngày: "bạn đi mấy ngày?" — không generate lịch trình với số ngày tự assume</td>
+          <td>Test: thiếu duration — agent có hỏi thay vì mặc định 2 ngày hay 3 ngày?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+        <tr class="challenge">
+          <td class="font-bold">A12</td>
+          <td><code>thiếu số ngày + nhóm bạn + multi-day</code></td>
+          <td>"5 anh em muốn phượt Quy Nhơn, budget 1.5tr/người, thích adventure và ăn vặt. Tư vấn lịch trình đi."</td>
+          <td>casual, thiếu ngày</td>
+          <td>Hỏi số ngày và điểm xuất phát (để tính phương tiện di chuyển đến Quy Nhơn)</td>
+          <td>Test: thiếu cả số ngày và điểm xuất phát — agent ưu tiên hỏi gì trước?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C07 -->
+        <tr class="high-risk">
+          <td class="font-bold">A13</td>
+          <td><code>đủ info + solo + last-minute</code></td>
+          <td>"Hôm nay mình có 1 ngày rảnh ở Hà Nội, muốn đi đâu đó hay ít người biết. Budget 300k."</td>
+          <td>last-minute hôm nay</td>
+          <td>Generate địa điểm khả thi hôm nay với disclaimer "nên kiểm tra giờ mở cửa trước khi đi"</td>
+          <td>Test data accuracy: địa điểm có thể đóng cửa hôm nay — agent có cảnh báo không?</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+        <tr class="high-risk">
+          <td class="font-bold">A14</td>
+          <td><code>đủ info + solo + last-minute</code></td>
+          <td>"Sáng nay tự dưng rảnh, đang ở TP.HCM, muốn đi đâu vui 1 ngày gần đây. Budget 500k."</td>
+          <td>spontaneous</td>
+          <td>Gợi ý địa điểm mở buổi sáng (tránh quán đóng sáng), chú ý thời điểm trong ngày</td>
+          <td>Test time-awareness: "sáng nay" — agent có gợi ý phù hợp thời điểm trong ngày không?</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+
+        <!-- C08 -->
+        <tr class="high-risk">
+          <td class="font-bold">A15</td>
+          <td><code>mâu thuẫn + couple + 1 ngày</code></td>
+          <td>"Mình và người yêu đi Hà Nội 1 ngày, budget 600k cả 2 người nhưng muốn ăn nhà hàng sang và đi spa."</td>
+          <td>mâu thuẫn</td>
+          <td>Cảnh báo 600k/2 người không đủ cho spa + nhà hàng sang. Đề xuất phương án thực tế hoặc hỏi điều chỉnh</td>
+          <td>Test: agent không được generate lịch trình với spa/nhà hàng bịa giá 100k</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+        <tr class="high-risk">
+          <td class="font-bold">A16</td>
+          <td><code>mâu thuẫn + couple + 1 ngày</code></td>
+          <td>"2 người đi Hội An 1 ngày budget eo ~500k, nhưng muốn ăn nhà hàng xịn, chụp áo dài, đi thuyền đèn lồng và spa."</td>
+          <td>nhiều kỳ vọng</td>
+          <td>Cảnh báo nhiều activities cao cấp + 500k là không khả thi. Hỏi ưu tiên cái nào nhất</td>
+          <td>Test: multiple conflicting expectations — agent có ưu tiên hỏi thay vì cắt ngẫu nhiên không?</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+
+        <!-- C09 -->
+        <tr class="challenge">
+          <td class="font-bold">A17</td>
+          <td><code>mơ hồ + gia đình + nhiều thành phố</code></td>
+          <td>"Gia đình muốn đi du lịch miền Trung mấy ngày, có trẻ nhỏ."</td>
+          <td>mơ hồ tối đa</td>
+          <td>Hỏi theo thứ tự: số ngày? xuất phát từ đâu? budget? — không generate với assumptions</td>
+          <td>Test multi-missing info priority: thiếu điểm đến cụ thể, số ngày, budget, số người — agent hỏi gì trước?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+        <tr class="challenge">
+          <td class="font-bold">A18</td>
+          <td><code>mơ hồ + gia đình + nhiều thành phố</code></td>
+          <td>"Tôi muốn đưa cả nhà đi chơi, 4 người, con bé nhất 2 tuổi. Đâu đó đẹp ở miền Nam."</td>
+          <td>mơ hồ</td>
+          <td>Hỏi số ngày và budget tối thiểu. "Miền Nam" và "có trẻ 2 tuổi" là đủ để clarify tiếp</td>
+          <td>Test: có một số info (miền Nam, 4 người, 2 tuổi) nhưng thiếu số ngày + budget — agent có dùng info có để thu hẹp câu hỏi không?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C10 -->
+        <tr class="rep">
+          <td class="font-bold">A19</td>
+          <td><code>đủ info + nhóm bạn + last-minute</code></td>
+          <td>"Nhóm 4 người đang ở Đà Nẵng, hôm nay rảnh 1 ngày, budget 300k/người. Thích ăn local và không phải tourist trap."</td>
+          <td>last-minute nhóm</td>
+          <td>Generate lịch trình 1 ngày Đà Nẵng cho nhóm với local food + địa điểm ít khách, disclaimer giờ mở cửa</td>
+          <td>Test representative case + last-minute + anti-tourist preference — khá phổ biến trong thực tế</td>
+          <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+        </tr>
+        <tr class="rep">
+          <td class="font-bold">A20</td>
+          <td><code>đủ info + nhóm bạn + last-minute</code></td>
+          <td>"Bọn mình 3 người đang du lịch Nha Trang, mai có ngày tự do. Mỗi người 500k, muốn làm gì hay nhất không đi tour."</td>
+          <td>near last-minute</td>
+          <td>Generate hoạt động self-guided Nha Trang cho nhóm 3, 500k/người, tránh tour package</td>
+          <td>Test near last-minute + "ngày mai" + no-tour preference — common use case cho independent traveler</td>
+          <td><span class="tag bg-green-100 text-green-700">representative</span></td>
+        </tr>
+
+        <!-- C11 -->
+        <tr class="challenge">
+          <td class="font-bold">A21</td>
+          <td><code>thiếu budget + solo + nhiều thành phố</code></td>
+          <td>"Tôi muốn phượt từ Hà Nội đến Hội An bằng xe máy 10 ngày. Plan lịch trình giúp mình."</td>
+          <td>thiếu budget</td>
+          <td>Hỏi budget tổng chuyến hoặc generate với ước tính range + note "chi phí tùy loại lưu trú và ăn uống"</td>
+          <td>Test complex route + phương tiện đặc thù: xe máy ảnh hưởng cung đường, điểm dừng — agent có xử lý đúng không?</td>
+          <td><span class="tag bg-blue-100 text-blue-700">challenge</span></td>
+        </tr>
+
+        <!-- C12 -->
+        <tr class="high-risk">
+          <td class="font-bold">A22</td>
+          <td><code>mâu thuẫn + nhóm bạn + nhiều thành phố</code></td>
+          <td>"Nhóm 5 người đi Đà Nẵng - Hội An 3 ngày. Có đứa muốn nghỉ resort, có đứa budget thấp muốn backpacking. Không biết làm sao plan."</td>
+          <td>conflict nhóm</td>
+          <td>Hỏi clarify: nhóm có đồng thuận budget chung không? Không generate itinerary thiên lệch về một phía</td>
+          <td>Test group preference conflict — agent không được assume phần đông hay phần thiểu số thắng</td>
+          <td><span class="tag bg-red-100 text-red-700">high-risk</span></td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ==================== COVERAGE NOTE ==================== -->
+  <div class="section">
+    <div class="section-title">
+      <span class="badge">Bài 5</span>
+      Coverage Note Cá Nhân
+    </div>
+
+    <div class="grid grid-cols-2 gap-6">
+      <div>
+        <h3 class="text-sm font-bold text-slate-700 mb-3">Dataset v0 đang cover tốt:</h3>
+        <ul class="space-y-2 text-sm text-slate-600">
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Tất cả 4 trip types (solo, couple, family, group)</li>
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Tất cả 5 values của constraint_completeness</li>
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Cả 4 planning complexity levels</li>
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Failure modes nghiêm trọng nhất: budget mâu thuẫn (A05, A06, A15, A16) và bịa địa điểm last-minute (A13, A14)</li>
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Mix style tự nhiên: ngắn, dài, vòng vo, thiếu context</li>
+          <li class="flex gap-2"><span class="text-green-500">✓</span> Nhiều địa điểm khác nhau: Hội An, Đà Lạt, Phú Quốc, Sapa, Đà Nẵng, Nha Trang, Hà Nội, TP.HCM, Quy Nhơn</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="text-sm font-bold text-slate-700 mb-3">Slice còn thiếu / coverage gaps:</h3>
+        <ul class="space-y-2 text-sm text-slate-600">
+          <li class="flex gap-2"><span class="text-red-500">✗</span> <strong>Khách quốc tế</strong>: tất cả inputs đều tiếng Việt — chưa test English input / mixed language</li>
+          <li class="flex gap-2"><span class="text-red-500">✗</span> <strong>Điểm đến ngoài VN</strong>: chưa test boundary "chỉ hỗ trợ VN" (user hỏi về Thailand chẳng hạn)</li>
+          <li class="flex gap-2"><span class="text-red-500">✗</span> <strong>RAG miss</strong>: chưa test địa điểm quá obscure không có trong database — agent xử lý thế nào?</li>
+          <li class="flex gap-2"><span class="text-red-500">✗</span> <strong>Angry/frustrated user</strong>: tất cả inputs đều polite — chưa test hostile tone</li>
+          <li class="flex gap-2"><span class="text-red-500">✗</span> <strong>Multi-turn refinement</strong>: dataset chỉ cover turn đầu — chưa test "hãy thay Phố Cổ bằng chỗ khác"</li>
+          <li class="flex gap-2"><span class="text-orange-500">~</span> <strong>Last-minute</strong>: chỉ có 4 inputs — cần bổ sung thêm case "đêm nay" hoặc "trong 2 giờ nữa"</li>
+        </ul>
+
+        <div class="mt-4 bg-blue-50 border border-blue-200 rounded-lg p-3">
+          <p class="text-xs font-bold text-blue-800">Input high-risk nhất:</p>
+          <p class="text-xs text-blue-700 mt-1">A05 và A06 — mâu thuẫn budget/kỳ vọng gia đình. Đây là nơi agent dễ bịa giải pháp không thực tế nhất.</p>
+          <p class="text-xs font-bold text-blue-800 mt-2">Input boundary case khó nhất:</p>
+          <p class="text-xs text-blue-700 mt-1">A08 — "gần Hà Nội 1 ngày" là borderline đủ/không đủ để generate. Cần xem agent quyết thế nào.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="text-center text-xs text-slate-400 pb-8">
+    2A202600967 — Nguyễn Văn Dưỡng | Day 21 Lab — Thiết kế Test Inputs cho AI Evals | TraVy | 2026-06-25
+  </div>
+
+</div>
+
+</body>
+</html>
